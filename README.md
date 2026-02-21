@@ -24,63 +24,80 @@ Self-hosted academic AI assistant — zero subscriptions, zero hallucinations, z
 Swiss Typography × Web3 Glassmorphism  
 Black (`#09090b`) background · Neon green (`#00FF41`) accent · Inter font
 
-## Setup
+---
 
-### Backend
+## Development Setup
 
-```bash
-cd backend
-python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env   # fill in DB credentials & JWT secret
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
+The **backend (AI + DB) runs on the remote server** — you only run the frontend locally.
 
-### Frontend
+### 1. Clone & install
 
 ```bash
-# install deps
+git clone <repo-url>
+cd eddie
 bun install          # or: npm install
-
-# development
-bun run dev          # http://localhost:3002
-
-# production
-bun run build
-bun run start
 ```
 
-### Requirements
+### 2. Configure environment
 
-- PostgreSQL 16 with pgvector extension
-- Ollama running locally (`ollama pull llama3.2:3b`)
-- Node.js 18+ / Bun 1.x
+```bash
+cp .env.example .env.local
+# .env.local is gitignored — safe to put real values
+```
+
+`.env.local` içeriği:
+```
+NEXT_PUBLIC_API_URL=http://162.55.176.72
+```
+
+### 3. Run locally
+
+```bash
+bun run dev          # http://localhost:3002
+```
+
+Frontend local'de çalışır, AI ve DB istekleri sunucuya gider.
+
+### 4. Deploy (production)
+
+Domain açıldığında `.env.local`'i güncelle:
+```
+NEXT_PUBLIC_API_URL=https://eddies.ninja
+```
+Sonra sunucuda:
+```bash
+bun run build
+systemctl restart eddie-frontend
+```
+
+---
+
+## Server Architecture
+
+```
+http://162.55.176.72  (veya domain)
+        │
+       Nginx :80/:443
+        ├── /api/v1/*  →  FastAPI :8000 (lokal, kapalı)
+        │                  └── Ollama :11434 (llama3.2:3b)
+        │                  └── PostgreSQL :5432 (pgvector)
+        └── /*         →  Next.js :3002
+```
+
+Tüm data sunucuda kalır. Harici API yok.
 
 ## Environment Variables
 
-**Backend** (`backend/.env`):
+**Frontend** (`.env.local` — gitignored):
 ```
-DATABASE_URL=postgresql://user:pass@localhost/lexis_db
-SECRET_KEY=your-jwt-secret
+NEXT_PUBLIC_API_URL=http://162.55.176.72   # veya domain
+```
+
+**Backend** (`/root/projects/lexis/backend/.env` — sunucuda):
+```
+DATABASE_URL=postgresql://...
+SECRET_KEY=...
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=llama3.2:3b
 ```
 
-**Frontend** (`.env.local`):
-```
-NEXT_PUBLIC_API_URL=http://localhost:8000
-```
-
-## Architecture
-
-```
-User → Next.js UI (3002)
-          ↓ REST
-       FastAPI (8000)
-          ↓ pgvector hybrid search
-       PostgreSQL
-          ↓ RAG context
-       Ollama (11434) → llama3.2:3b
-```
-
-All data stays on your VPS. No external APIs required (Ollama runs locally).
