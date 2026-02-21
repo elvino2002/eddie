@@ -56,3 +56,8 @@
 }
 .message-user { @apply ml-auto bg-neon/10 border border-neon/20 rounded-2xl rounded-tr-sm; }
 .message-ai { @apply mr-auto bg-card border border-border rounded-2xl rounded-tl-sm; }
+
+/* Safe area insets for PWA / iPhone notch */
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+.safe-top    { padding-top:    env(safe-area-inset-top); }
+

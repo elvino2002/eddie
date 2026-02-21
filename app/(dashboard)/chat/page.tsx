@@ -130,26 +130,38 @@ export default function ChatPage() {
   async function handleSend() {
     if (!input.trim() || loading) return
     const userMsg: Message = { id: Date.now().toString(), role: 'user', content: input.trim() }
+    const msgText = input.trim()
     setMessages(prev => [...prev, userMsg])
     setInput('')
     setLoading(true)
+
+    // Create placeholder AI message for streaming
+    const aiId = (Date.now() + 1).toString()
+    setMessages(prev => [...prev, { id: aiId, role: 'assistant', content: '' }])
+
     try {
-      const res = await chatApi.send(input.trim(), selectedDoc || undefined)
-      const aiMsg: Message = {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: res.answer,
-        sources: res.sources,
-        showSources: false,
+      let accumulated = ''
+      const docIds = selectedDoc ? [selectedDoc] : undefined
+      for await (const chunk of chatApi.stream(msgText, docIds)) {
+        if (chunk.error) throw new Error(chunk.error)
+        if (chunk.token) {
+          accumulated += chunk.token
+          setMessages(prev => prev.map(m => m.id === aiId ? { ...m, content: accumulated } : m))
+        }
+        if (chunk.done) {
+          setMessages(prev => prev.map(m => m.id === aiId
+            ? { ...m, content: accumulated || 'Cevap alınamadı.', sources: chunk.sources, showSources: false }
+            : m
+          ))
+          break
+        }
       }
-      setMessages(prev => [...prev, aiMsg])
     } catch (err: any) {
       toast.error(err.message || 'Yanıt alınamadı')
-      setMessages(prev => [...prev, {
-        id: (Date.now() + 1).toString(),
-        role: 'assistant',
-        content: 'Üzgünüm, bir hata oluştu. Lütfen tekrar dene.',
-      }])
+      setMessages(prev => prev.map(m => m.id === aiId
+        ? { ...m, content: 'Üzgünüm, bir hata oluştu. Lütfen tekrar dene.' }
+        : m
+      ))
     } finally {
       setLoading(false)
     }
@@ -249,7 +261,7 @@ export default function ChatPage() {
           {messages.map(msg => (
             <MessageBubble key={msg.id} msg={msg} onToggleSources={toggleSources} />
           ))}
-          {loading && <TypingIndicator />}
+          {loading && messages[messages.length - 1]?.role === 'user' && <TypingIndicator />}
           <div ref={bottomRef} />
         </div>
       </ScrollArea>
